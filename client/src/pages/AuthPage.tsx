@@ -57,6 +57,7 @@ export function AuthPage() {
               ? 'Verify your email'
               : 'Create account'}
         </h1>
+        
         <p className="muted">
           {mode === 'login'
             ? 'Sign in to manage your MoveMate profile.'
@@ -96,6 +97,7 @@ export function AuthPage() {
           >
             Register
           </button>
+          
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -187,7 +189,11 @@ export function AuthPage() {
       </div>
 
       <p className="auth-back">
-        <Link to="/">← Back to home</Link>
+
+        <Link to="/register_for_graduated_students">Register for graduated-students</Link>
+        <br />
+        <br />
+        <Link to="/">Back to home</Link>
       </p>
     </main>
   )

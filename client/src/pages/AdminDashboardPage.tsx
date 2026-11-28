@@ -6,6 +6,7 @@ import { api, ApiError, type AdminStats } from '../api'
 const metrics: { key: keyof AdminStats; label: string; to: string }[] = [
   { key: 'posts', label: 'Posts', to: '/admin/dashboard/posts' },
   { key: 'users', label: 'Users', to: '/admin/dashboard/users' },
+  { key: 'graduates', label: 'Graduate applications', to: '/admin/dashboard/graduates' },
   { key: 'conversations', label: 'Conversations', to: '/admin/dashboard/chatmessages' },
   { key: 'messages', label: 'Chat messages', to: '/admin/dashboard/chatmessages' },
 ]

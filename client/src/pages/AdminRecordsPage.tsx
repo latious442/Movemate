@@ -5,16 +5,21 @@ import {
   api,
   ApiError,
   type AdminChatMessage,
+  type AdminGraduateRegistration,
   type AdminPost,
   type AdminUser,
 } from '../api'
 import { ItemCard } from '../components/ItemCard'
 
-type AdminRecordKind = 'posts' | 'users' | 'chatmessages'
+type AdminRecordKind = 'posts' | 'users' | 'graduates' | 'chatmessages'
 
 const pageDetails: Record<AdminRecordKind, { title: string; description: string }> = {
   posts: { title: 'All posts', description: 'Listing details and their owners.' },
   users: { title: 'All users', description: 'Registered account details.' },
+  graduates: {
+    title: 'Graduate applications',
+    description: 'Graduate applicants and their submitted diploma or degree documents.',
+  },
   chatmessages: {
     title: 'All chat messages',
     description: 'Private message contents and sender and recipient details.',
@@ -25,6 +30,7 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
   const [token, setToken] = useState(() => getAdminToken() ?? '')
   const [posts, setPosts] = useState<AdminPost[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [graduates, setGraduates] = useState<AdminGraduateRegistration[]>([])
   const [loadedKind, setLoadedKind] = useState<AdminRecordKind | null>(null)
   const [loadError, setLoadError] = useState<{ kind: AdminRecordKind; message: string } | null>(null)
   const [userFormOpen, setUserFormOpen] = useState(false)
@@ -45,11 +51,41 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
   )
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [reviewingGraduateId, setReviewingGraduateId] = useState<string | null>(null)
+  const [graduateReviewError, setGraduateReviewError] = useState<string | null>(null)
+  const [graduateReviewDecision, setGraduateReviewDecision] = useState<'Approved' | 'Rejected' | null>(
+    null,
+  )
 
   useEffect(() => {
     if (!token) return
     let cancelled = false
-    if (kind !== 'posts') {
+    if (kind === 'graduates') {
+      api.adminGraduates(token)
+        .then((result) => {
+          if (!cancelled) {
+            setGraduates(result)
+            setLoadedKind(kind)
+          }
+        })
+        .catch((requestError: unknown) => {
+          if (!cancelled) {
+            if (requestError instanceof ApiError && requestError.status === 401) {
+              clearAdminToken()
+              setToken('')
+              return
+            }
+            setLoadError({
+              kind,
+              message:
+                requestError instanceof Error
+                  ? requestError.message
+                  : 'Could not load graduate applications.',
+            })
+            setLoadedKind(kind)
+          }
+        })
+    } else if (kind !== 'posts') {
       const usersRequest = api.adminUsers(token)
       const recordsRequest =
         kind === 'chatmessages' ? api.adminChatMessages(token) : Promise.resolve(null)
@@ -228,9 +264,18 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
   async function handleDelete(id: string) {
     const isPost = kind === 'posts'
     const isUser = kind === 'users'
-    const label = isPost ? 'post' : isUser ? 'user account' : 'chat message'
+    const isGraduate = kind === 'graduates'
+    const label = isPost
+      ? 'post'
+      : isUser
+        ? 'user account'
+        : isGraduate
+          ? 'graduate application'
+          : 'chat message'
     const confirmation = isUser
-      ? 'Permanently delete this user account and their listings and messages? This cannot be undone.'
+      ? 'Permanently delete this user account, their listings and photos, messages, and any graduate certificate? This cannot be undone.'
+      : isGraduate
+        ? 'Permanently delete this graduate account, its posts and photos, messages, and uploaded certificate? This cannot be undone.'
       : `Permanently delete this ${label}? This cannot be undone.`
     if (!window.confirm(confirmation)) return
 
@@ -244,6 +289,9 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
         await api.adminDeleteUser(token, id)
         setUsers((current) => current.filter((user) => user.id !== id))
         if (editingUserId === id) closeUserForm()
+      } else if (isGraduate) {
+        await api.adminDeleteGraduate(token, id)
+        setGraduates((current) => current.filter((application) => application.id !== id))
       } else if (kind === 'chatmessages') {
         await api.adminDeleteChatMessage(token, id)
         setTimelineMessages((current) => current.filter((message) => message.id !== id))
@@ -264,6 +312,48 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
       )
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  async function handleGraduateReview(id: string, status: 'Approved' | 'Rejected') {
+    if (
+      status === 'Rejected' &&
+      !window.confirm(
+        'Rejecting this graduate will permanently delete their account, posts, messages, and uploaded certificate. This cannot be undone.',
+      )
+    ) {
+      return
+    }
+
+    setReviewingGraduateId(id)
+    setGraduateReviewDecision(status)
+    setGraduateReviewError(null)
+    try {
+      const result = await api.adminReviewGraduate(token, id, status)
+      if (result.deleted) {
+        setGraduates((current) => current.filter((application) => application.id !== id))
+        setUsers((current) => current.filter((user) => user.id !== id))
+      } else {
+        setGraduates((current) =>
+          current.map((application) =>
+            application.id === id ? { ...application, status } : application,
+          ),
+        )
+      }
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        clearAdminToken()
+        setToken('')
+        return
+      }
+      setGraduateReviewError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Could not update this graduate application.',
+      )
+    } finally {
+      setReviewingGraduateId(null)
+      setGraduateReviewDecision(null)
     }
   }
 
@@ -300,6 +390,12 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
           Users
         </Link>
         <Link
+          to="/admin/dashboard/graduates"
+          aria-current={kind === 'graduates' ? 'page' : undefined}
+        >
+          Graduate applications
+        </Link>
+        <Link
           to="/admin/dashboard/chatmessages"
           aria-current={kind === 'chatmessages' ? 'page' : undefined}
         >
@@ -310,6 +406,9 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
       {error && <p className="auth-form__error" role="alert">{error}</p>}
       {loading && <p className="muted" aria-live="polite">Loading records…</p>}
       {deleteError && <p className="auth-form__error" role="alert">{deleteError}</p>}
+      {graduateReviewError && (
+        <p className="auth-form__error" role="alert">{graduateReviewError}</p>
+      )}
       {userFormOpen && kind === 'users' && (
         <section className="admin-user-form-card" aria-labelledby="admin-user-form-title">
           <div className="admin-user-form-card__heading">
@@ -601,6 +700,92 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
               >
                 {deletingId === user.id ? 'Deleting…' : 'Delete user'}
               </button>
+            </article>
+          ))}
+        </section>
+      )}
+      {kind === 'graduates' && !loading && !error && graduates.length === 0 && (
+        <p className="card muted">There are no graduate applications yet.</p>
+      )}
+      {kind === 'graduates' && !loading && !error && graduates.length > 0 && (
+        <section className="admin-graduate-grid" aria-label="Graduate applications">
+          {graduates.map((application) => (
+            <article className="admin-graduate-card" key={application.id}>
+              <div className="admin-graduate-card__preview">
+                {application.documentMimeType === 'application/pdf' ? (
+                  <iframe
+                    src={application.documentPreviewUrl}
+                    title={`${application.name}'s diploma or degree`}
+                    loading="lazy"
+                  />
+                ) : (
+                  <img
+                    src={application.documentPreviewUrl}
+                    alt={`${application.name}'s diploma or degree`}
+                    loading="lazy"
+                  />
+                )}
+              </div>
+              <div className="admin-graduate-card__body">
+                <span className="admin-user-card__badge">{application.status}</span>
+                <h2>{application.name}</h2>
+                <p className="admin-user-card__email">{application.email}</p>
+                <p className="admin-graduate-card__file">{application.documentFileName}</p>
+                <time dateTime={application.createdAt}>
+                  Applied {new Date(application.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </time>
+                <a
+                  className="admin-secondary-btn admin-graduate-card__open"
+                  href={application.documentPreviewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open document
+                </a>
+                <button
+                  type="button"
+                  className="admin-delete-btn admin-graduate-card__delete"
+                  disabled={deletingId !== null}
+                  onClick={() => void handleDelete(application.id)}
+                >
+                  {deletingId === application.id ? 'Deleting…' : 'Delete application'}
+                </button>
+                {application.status !== 'Pending email verification' && (
+                  <div className="admin-graduate-card__actions">
+                    <button
+                      type="button"
+                      className="admin-primary-btn"
+                      disabled={
+                        reviewingGraduateId !== null || application.status === 'Approved'
+                      }
+                      onClick={() => void handleGraduateReview(application.id, 'Approved')}
+                    >
+                      {reviewingGraduateId === application.id && graduateReviewDecision === 'Approved'
+                        ? 'Saving…'
+                        : application.status === 'Approved' ? 'Approved' : 'Approve graduate'}
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-secondary-btn"
+                      disabled={
+                        reviewingGraduateId !== null || application.status === 'Rejected'
+                      }
+                      onClick={() => void handleGraduateReview(application.id, 'Rejected')}
+                    >
+                      {reviewingGraduateId === application.id && graduateReviewDecision === 'Rejected'
+                        ? 'Saving…'
+                        : application.status === 'Rejected' ? 'Rejected' : 'Reject application'}
+                    </button>
+                  </div>
+                )}
+                {application.status === 'Pending email verification' && (
+                  <p className="muted">Review is available after email verification.</p>
+                )}
+              </div>
             </article>
           ))}
         </section>

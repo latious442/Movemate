@@ -477,7 +477,7 @@ button {
 
 .admin-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1.1rem;
 }
 
@@ -874,6 +874,86 @@ button {
 }
 
 .admin-user-card__delete {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.admin-graduate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.admin-graduate-card {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid #e2e8de;
+  border-radius: 1.1rem;
+  background: linear-gradient(150deg, #fff 0%, #f9fbf7 100%);
+  box-shadow: 0 7px 20px rgba(26, 61, 42, 0.045);
+}
+
+.admin-graduate-card__preview {
+  display: grid;
+  place-items: center;
+  height: 220px;
+  overflow: hidden;
+  background: #edf1e9;
+}
+
+.admin-graduate-card__preview img,
+.admin-graduate-card__preview iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.admin-graduate-card__preview img {
+  object-fit: contain;
+}
+
+.admin-graduate-card__body {
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.admin-graduate-card__body h2 {
+  margin: 0.85rem 0 0.15rem;
+  color: #203d2b;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.admin-graduate-card__file {
+  margin: 0.8rem 0 0.35rem;
+  color: #526457;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-graduate-card__body time {
+  display: block;
+  color: #768076;
+  font-size: 0.72rem;
+}
+
+.admin-graduate-card__open {
+  width: 100%;
+  margin-top: 0.9rem;
+}
+
+.admin-graduate-card__actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.admin-graduate-card__actions button {
+  width: 100%;
+}
+
+.admin-graduate-card__delete {
   width: 100%;
   margin-top: 0.5rem;
 }

@@ -81,6 +81,16 @@ before the account and session are created. The server stores only hashes of the
 password while registration is pending. Local development uses the same server-side setup;
 without the EmailJS variables, registration reports that email verification is not configured.
 
+Graduate student registration accepts email addresses from any domain, provided the address
+is valid and not already registered. It uses the same email verification flow and requires a
+diploma or degree document in PDF, PNG, JPG, or WEBP format (up to 8 MB by default). The
+document is uploaded to Cloudinary using authenticated delivery; the verified user's document
+URL and metadata are saved separately in `client/server/data/graduate-registrations.json` when
+using file storage. With `STORAGE_DRIVER=cloudinary`, that JSON is stored as the raw asset
+`movemate/graduate-registrations.json` so the record persists on serverless hosts.
+Admins can review submitted applications and those awaiting email verification from the
+Graduate applications card in the admin dashboard; document preview links are short-lived.
+
 ### Set up admin dashboard access
 
 Set a private admin password in `client/server/.env` or your deployment's server environment:
@@ -144,11 +154,12 @@ selects how the JSON store behaves:
 
 | Driver        | Where data lives                  | Use for                                   |
 | ------------- | --------------------------------- | ----------------------------------------- |
-| `file`        | `client/server/data/db.json` and `client/server/data/messages.json` | Local dev, or any host with a real disk |
-| `cloudinary`  | raw `db.json` and `messages.json` assets on Cloudinary | **Production on Vercel/Netlify** |
+| `file`        | `client/server/data/db.json`, `messages.json`, and `graduate-registrations.json` | Local dev, or any host with a real disk |
+| `cloudinary`  | raw `db.json`, `messages.json`, and `graduate-registrations.json` assets on Cloudinary | **Production on Vercel/Netlify** |
 
 For production, set `STORAGE_DRIVER=cloudinary` (you already have Cloudinary for photos).
-The application data is written to `movemate/db.json` and `movemate/messages.json` as
+The application data is written to `movemate/db.json`, `movemate/messages.json`, and
+`movemate/graduate-registrations.json` as
 **raw** Cloudinary assets and read back on each request. Writes are serialized in-process to
 reduce lost updates; for a small app this is plenty. If you outgrow it, swap the JSON stores
 for a real database — the rest of the app is unaffected.

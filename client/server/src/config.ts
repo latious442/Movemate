@@ -19,6 +19,10 @@ export const config = {
   storageDriver,
   dataFile,
   messagesDataFile: path.resolve(path.dirname(dataFile), "messages.json"),
+  graduateRegistrationsFile: path.resolve(
+    path.dirname(dataFile),
+    "graduate-registrations.json",
+  ),
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
   maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES ?? 8 * 1024 * 1024),
   cloudinary: {

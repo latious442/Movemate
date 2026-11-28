@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useDemoAuth } from './auth/useDemoAuth'
 import { api } from './api'
 import type { Item } from './types'
@@ -16,6 +16,7 @@ import { FavoritesPage } from './pages/FavoritesPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import { AdminRecordsPage } from './pages/AdminRecordsPage'
+import Register_For_Graduated_Students from './pages/Register_For_Graduated_Students'
 import { useFavorites } from './favorites/useFavorites'
 import { UNIVERSITIES } from './catalog'
 
@@ -45,6 +46,7 @@ function RequireAccount({ children }: { children: ReactNode }) {
 
 export default function App() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { error: favoritesError, clearError: clearFavoritesError } = useFavorites()
   const [items, setItems] = useState<Item[]>([])
   const [loading, setLoading] = useState(true)
@@ -54,12 +56,24 @@ export default function App() {
   const [university, setUniversity] = useState('')
 
   useEffect(() => {
+    let cancelled = false
     api
       .listItems()
-      .then(setItems)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Failed to load items'))
-      .finally(() => setLoading(false))
-  }, [])
+      .then((result) => {
+        if (!cancelled) setItems(result)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load items')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [location.pathname])
 
   const filteredItems = useMemo(() => {
     const terms = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -265,11 +279,16 @@ export default function App() {
         />
 
         <Route path="/login" element={<AuthPage />} />
+        <Route
+          path="/register_for_graduated_students"
+          element={<Register_For_Graduated_Students />}
+        />
         <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/admin/dashboard/posts" element={<AdminRecordsPage kind="posts" />} />
         <Route path="/admin/dashboard/users" element={<AdminRecordsPage kind="users" />} />
+        <Route path="/admin/dashboard/graduates" element={<AdminRecordsPage kind="graduates" />} />
         <Route
           path="/admin/dashboard/chatmessages"
           element={<AdminRecordsPage kind="chatmessages" />}

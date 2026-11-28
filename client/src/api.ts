@@ -8,6 +8,7 @@ export type AuthUser = { id: string; name: string; email: string }
 export interface AdminStats {
   posts: number
   users: number
+  graduates: number
   conversations: number
   messages: number
 }
@@ -24,6 +25,17 @@ export interface AdminUser extends AdminTableRow {
   email: string
   createdAt: string
   favoriteCount: number
+}
+
+export interface AdminGraduateRegistration {
+  id: string
+  name: string
+  email: string
+  documentFileName: string
+  documentMimeType: string
+  status: 'Pending review' | 'Pending email verification' | 'Approved' | 'Rejected'
+  documentPreviewUrl: string
+  createdAt: string
 }
 
 export interface ChatMessage {
@@ -146,6 +158,23 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  authGraduateRegister: (body: {
+    name: string
+    email: string
+    password: string
+    document: File
+  }) => {
+    const form = new FormData()
+    form.append('name', body.name)
+    form.append('email', body.email)
+    form.append('password', body.password)
+    form.append('document', body.document)
+    return request<{ message: string }>('/api/auth/register-graduate', {
+      method: 'POST',
+      body: form,
+    })
+  },
+
   authVerifyRegistration: (body: { email: string; code: string }) =>
     request<{ token: string; user: AuthUser }>('/api/auth/register/verify', {
       method: 'POST',
@@ -183,6 +212,27 @@ export const api = {
   adminPosts: (token: string) => request<AdminPost[]>('/api/admin/posts', undefined, token),
 
   adminUsers: (token: string) => request<AdminUser[]>('/api/admin/users', undefined, token),
+
+  adminGraduates: (token: string) =>
+    request<AdminGraduateRegistration[]>('/api/admin/graduates', undefined, token),
+
+  adminReviewGraduate: (token: string, id: string, status: 'Approved' | 'Rejected') =>
+    request<{ id: string; status: AdminGraduateRegistration['status']; deleted?: boolean }>(
+      `/api/admin/graduates/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      },
+      token,
+    ),
+
+  adminDeleteGraduate: (token: string, id: string) =>
+    request<void>(
+      `/api/admin/graduates/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token,
+    ),
 
   adminCreateUser: (
     token: string,

@@ -58,6 +58,46 @@ export interface RegistrationChallenge {
   expiresAt: string;
   attemptsRemaining: number;
   lastSentAt: string;
+  graduateDocument?: {
+    url: string;
+    publicId: string;
+    fileName: string;
+    mimeType: string;
+  };
+}
+
+export interface GraduateRegistration {
+  userId: string;
+  name: string;
+  email: string;
+  documentUrl: string;
+  documentPublicId: string;
+  documentFileName: string;
+  documentMimeType: string;
+  createdAt: string;
+  status?: "Pending review" | "Approved" | "Rejected";
+}
+
+export interface GraduateDocumentAsset {
+  publicId: string;
+  mimeType: string;
+}
+
+export type GraduateApplicationStatus =
+  | "Pending review"
+  | "Pending email verification"
+  | "Approved"
+  | "Rejected";
+
+export interface AdminGraduateApplication {
+  id: string;
+  name: string;
+  email: string;
+  documentPublicId: string;
+  documentFileName: string;
+  documentMimeType: string;
+  createdAt: string;
+  status: GraduateApplicationStatus;
 }
 
 export interface Database {
@@ -150,10 +190,65 @@ class CloudinaryStore implements Store {
   }
 }
 
+interface GraduateRegistrationStore {
+  read(): Promise<GraduateRegistration[]>;
+  write(registrations: GraduateRegistration[]): Promise<void>;
+}
+
+class FileGraduateRegistrationStore implements GraduateRegistrationStore {
+  constructor(private readonly file: string) {}
+
+  async read(): Promise<GraduateRegistration[]> {
+    try {
+      const raw = await fs.readFile(this.file, "utf8");
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) {
+        throw new Error(`Graduate registrations in ${this.file} must be a JSON array.`);
+      }
+      return parsed as GraduateRegistration[];
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+
+  async write(registrations: GraduateRegistration[]): Promise<void> {
+    await fs.mkdir(path.dirname(this.file), { recursive: true });
+    await fs.writeFile(this.file, `${JSON.stringify(registrations, null, 2)}\n`, "utf8");
+  }
+}
+
+class CloudinaryGraduateRegistrationStore implements GraduateRegistrationStore {
+  private readonly publicId: string;
+
+  constructor(folder: string) {
+    this.publicId = `${folder}/graduate-registrations.json`;
+  }
+
+  async read(): Promise<GraduateRegistration[]> {
+    const registrations = await fetchRawJson<unknown>(this.publicId);
+    if (registrations === null) return [];
+    if (!Array.isArray(registrations)) {
+      throw new Error("Graduate registrations stored in Cloudinary must be a JSON array.");
+    }
+    return registrations as GraduateRegistration[];
+  }
+
+  async write(registrations: GraduateRegistration[]): Promise<void> {
+    await uploadRawJson(this.publicId, Buffer.from(JSON.stringify(registrations), "utf8"));
+  }
+}
+
 export function createStore(): Store {
   return config.storageDriver === "cloudinary"
     ? new CloudinaryStore(config.cloudinary.folder)
     : new FileStore(config.dataFile);
+}
+
+function createGraduateRegistrationStore(): GraduateRegistrationStore {
+  return config.storageDriver === "cloudinary"
+    ? new CloudinaryGraduateRegistrationStore(config.cloudinary.folder)
+    : new FileGraduateRegistrationStore(config.graduateRegistrationsFile);
 }
 
 /**
@@ -164,7 +259,10 @@ export function createStore(): Store {
 export class JsonDb {
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    private readonly graduateRegistrationStore: GraduateRegistrationStore,
+  ) {}
 
   private run<T>(task: () => Promise<T>): Promise<T> {
     const result = this.queue.then(task, task);
@@ -179,10 +277,74 @@ export class JsonDb {
     return this.run(async () => (await this.store.read()).items.map(normalizeItem));
   }
 
-  getAdminCounts(): Promise<{ posts: number; users: number }> {
+  getAdminCounts(): Promise<{ posts: number; users: number; graduates: number }> {
     return this.run(async () => {
-      const db = await this.store.read();
-      return { posts: db.items.length, users: db.users.length };
+      const [db, graduateRegistrations] = await Promise.all([
+        this.store.read(),
+        this.graduateRegistrationStore.read(),
+      ]);
+      const registeredEmails = new Set(graduateRegistrations.map((entry) => entry.email));
+      const pendingGraduateCount = db.registrationChallenges.filter(
+        (challenge) =>
+          challenge.graduateDocument && !registeredEmails.has(challenge.email),
+      ).length;
+      return {
+        posts: db.items.length,
+        users: db.users.length,
+        graduates: graduateRegistrations.length + pendingGraduateCount,
+      };
+    });
+  }
+
+  listAdminGraduateApplications(): Promise<AdminGraduateApplication[]> {
+    return this.run(async () => {
+      const [db, registrations] = await Promise.all([
+        this.store.read(),
+        this.graduateRegistrationStore.read(),
+      ]);
+      const registeredEmails = new Set(registrations.map((entry) => entry.email));
+      const submitted: AdminGraduateApplication[] = registrations.map((registration) => ({
+        id: registration.userId,
+        name: registration.name,
+        email: registration.email,
+        documentPublicId: registration.documentPublicId,
+        documentFileName: registration.documentFileName,
+        documentMimeType: registration.documentMimeType,
+        createdAt: registration.createdAt,
+        status: registration.status ?? "Pending review",
+      }));
+      const pending = db.registrationChallenges.flatMap((challenge) => {
+        if (!challenge.graduateDocument || registeredEmails.has(challenge.email)) return [];
+        return [{
+          id: `pending:${challenge.email}`,
+          name: challenge.name,
+          email: challenge.email,
+          documentPublicId: challenge.graduateDocument.publicId,
+          documentFileName: challenge.graduateDocument.fileName,
+          documentMimeType: challenge.graduateDocument.mimeType,
+          createdAt: challenge.lastSentAt,
+          status: "Pending email verification" as const,
+        }];
+      });
+
+      return [...submitted, ...pending].sort(
+        (first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt),
+      );
+    });
+  }
+
+  updateGraduateApplicationStatus(
+    userId: string,
+    status: Extract<GraduateApplicationStatus, "Approved" | "Rejected">,
+  ): Promise<"updated" | "not_found"> {
+    return this.run(async () => {
+      const registrations = await this.graduateRegistrationStore.read();
+      const registration = registrations.find((entry) => entry.userId === userId);
+      if (!registration) return "not_found";
+
+      registration.status = status;
+      await this.graduateRegistrationStore.write(registrations);
+      return "updated";
     });
   }
 
@@ -282,19 +444,44 @@ export class JsonDb {
     });
   }
 
-  deleteAdminUser(id: string): Promise<{ items: Item[] } | undefined> {
+  deleteAdminUser(
+    id: string,
+  ): Promise<{ items: Item[]; graduateDocuments: GraduateDocumentAsset[] } | undefined> {
     return this.run(async () => {
       const db = await this.store.read();
       const userIndex = db.users.findIndex((entry) => entry.id === id);
       if (userIndex === -1) return undefined;
 
       const [user] = db.users.splice(userIndex, 1);
+      if (!user) return undefined;
       const removedItems = db.items.filter((item) => item.ownerId === id);
       const removedItemIds = new Set(removedItems.map((item) => item.id));
       db.items = db.items.filter((item) => item.ownerId !== id);
       db.sessions = db.sessions.filter((session) => session.userId !== id);
+      const graduateDocuments: GraduateDocumentAsset[] = [];
+      const registrations = await this.graduateRegistrationStore.read();
+      const remainingRegistrations = registrations.filter((registration) => {
+        if (registration.userId !== id && registration.email !== user.email) return true;
+        graduateDocuments.push({
+          publicId: registration.documentPublicId,
+          mimeType: registration.documentMimeType,
+        });
+        return false;
+      });
+      if (remainingRegistrations.length !== registrations.length) {
+        await this.graduateRegistrationStore.write(remainingRegistrations);
+      }
       db.registrationChallenges = db.registrationChallenges.filter(
-        (challenge) => challenge.email !== user?.email,
+        (challenge) => {
+          if (challenge.email !== user.email) return true;
+          if (challenge.graduateDocument) {
+            graduateDocuments.push({
+              publicId: challenge.graduateDocument.publicId,
+              mimeType: challenge.graduateDocument.mimeType,
+            });
+          }
+          return false;
+        },
       );
       for (const remainingUser of db.users) {
         remainingUser.favoriteItemIds = remainingUser.favoriteItemIds.filter(
@@ -303,7 +490,36 @@ export class JsonDb {
       }
 
       await this.store.write(db);
-      return { items: removedItems };
+      return { items: removedItems, graduateDocuments };
+    });
+  }
+
+  deleteAdminGraduateApplication(id: string): Promise<GraduateDocumentAsset[] | undefined> {
+    return this.run(async () => {
+      const registrations = await this.graduateRegistrationStore.read();
+      const registrationIndex = registrations.findIndex((entry) => entry.userId === id);
+      if (registrationIndex !== -1) {
+        const [registration] = registrations.splice(registrationIndex, 1);
+        await this.graduateRegistrationStore.write(registrations);
+        return registration
+          ? [{ publicId: registration.documentPublicId, mimeType: registration.documentMimeType }]
+          : [];
+      }
+
+      const pendingEmail = id.startsWith("pending:") ? id.slice("pending:".length) : null;
+      if (!pendingEmail) return undefined;
+      const db = await this.store.read();
+      const challenge = db.registrationChallenges.find((entry) => entry.email === pendingEmail);
+      if (!challenge?.graduateDocument) return undefined;
+
+      db.registrationChallenges = db.registrationChallenges.filter(
+        (entry) => entry.email !== pendingEmail,
+      );
+      await this.store.write(db);
+      return [{
+        publicId: challenge.graduateDocument.publicId,
+        mimeType: challenge.graduateDocument.mimeType,
+      }];
     });
   }
 
@@ -426,7 +642,11 @@ export class JsonDb {
     email: string,
     password: string,
     code: string,
-  ): Promise<{ ok: true } | { error: string }> {
+    graduateDocument?: RegistrationChallenge["graduateDocument"],
+  ): Promise<
+    { ok: true; replacedGraduateDocument?: RegistrationChallenge["graduateDocument"] } |
+    { error: string }
+  > {
     return this.run(async () => {
       const db = await this.store.read();
       if (db.users.some((user) => user.email === email)) {
@@ -438,6 +658,7 @@ export class JsonDb {
       if (existing && now - Date.parse(existing.lastSentAt) < 60_000) {
         return { error: "Please wait a minute before requesting another code." };
       }
+      const replacedGraduateDocument = existing?.graduateDocument;
 
       db.registrationChallenges = db.registrationChallenges.filter(
         (challenge) => challenge.email !== email,
@@ -450,8 +671,28 @@ export class JsonDb {
         expiresAt: new Date(now + 10 * 60_000).toISOString(),
         attemptsRemaining: 5,
         lastSentAt: new Date(now).toISOString(),
+        ...(graduateDocument ? { graduateDocument } : {}),
       });
       await this.store.write(db);
+      return {
+        ok: true,
+        ...(replacedGraduateDocument ? { replacedGraduateDocument } : {}),
+      };
+    });
+  }
+
+  checkRegistrationEmail(email: string): Promise<{ error: string } | { ok: true }> {
+    return this.run(async () => {
+      const db = await this.store.read();
+      if (db.users.some((user) => user.email === email)) {
+        return { error: "An account with this email already exists." };
+      }
+
+      const existing = db.registrationChallenges.find((challenge) => challenge.email === email);
+      if (existing && Date.now() - Date.parse(existing.lastSentAt) < 60_000) {
+        return { error: "Please wait a minute before requesting another code." };
+      }
+
       return { ok: true };
     });
   }
@@ -470,18 +711,25 @@ export class JsonDb {
   verifyRegistrationChallenge(
     email: string,
     code: string,
-  ): Promise<{ user: User } | { error: string }> {
+  ): Promise<
+    { user: User } |
+    { error: string; graduateDocument?: RegistrationChallenge["graduateDocument"] }
+  > {
     return this.run(async () => {
       const db = await this.store.read();
       const challenge = db.registrationChallenges.find((entry) => entry.email === email);
       if (!challenge) return { error: "Request a new verification code." };
 
       if (Date.parse(challenge.expiresAt) <= Date.now()) {
+        const graduateDocument = challenge.graduateDocument;
         db.registrationChallenges = db.registrationChallenges.filter(
           (entry) => entry.email !== email,
         );
         await this.store.write(db);
-        return { error: "This verification code has expired. Request a new one." };
+        return {
+          error: "This verification code has expired. Request a new one.",
+          ...(graduateDocument ? { graduateDocument } : {}),
+        };
       }
 
       if (!verifyPassword(code, challenge.codeHash)) {
@@ -497,15 +745,22 @@ export class JsonDb {
             challenge.attemptsRemaining <= 0
               ? "Too many incorrect attempts. Request a new code."
               : "That verification code is incorrect.",
+          ...(challenge.attemptsRemaining <= 0 && challenge.graduateDocument
+            ? { graduateDocument: challenge.graduateDocument }
+            : {}),
         };
       }
 
       if (db.users.some((user) => user.email === email)) {
+        const graduateDocument = challenge.graduateDocument;
         db.registrationChallenges = db.registrationChallenges.filter(
           (entry) => entry.email !== email,
         );
         await this.store.write(db);
-        return { error: "An account with this email already exists." };
+        return {
+          error: "An account with this email already exists.",
+          ...(graduateDocument ? { graduateDocument } : {}),
+        };
       }
 
       const user: User = {
@@ -516,6 +771,23 @@ export class JsonDb {
         createdAt: new Date().toISOString(),
         favoriteItemIds: [],
       };
+      if (challenge.graduateDocument) {
+        const registrations = await this.graduateRegistrationStore.read();
+        const nextRegistrations = registrations.filter(
+          (entry) => entry.email !== challenge.email,
+        );
+        nextRegistrations.push({
+          userId: user.id,
+          name: user.name,
+          email: user.email,
+          documentUrl: challenge.graduateDocument.url,
+          documentPublicId: challenge.graduateDocument.publicId,
+          documentFileName: challenge.graduateDocument.fileName,
+          documentMimeType: challenge.graduateDocument.mimeType,
+          createdAt: user.createdAt,
+        });
+        await this.graduateRegistrationStore.write(nextRegistrations);
+      }
       db.users.push(user);
       db.registrationChallenges = db.registrationChallenges.filter(
         (entry) => entry.email !== email,
@@ -622,4 +894,4 @@ export class JsonDb {
   }
 }
 
-export const db = new JsonDb(createStore());
+export const db = new JsonDb(createStore(), createGraduateRegistrationStore());

@@ -54,12 +54,76 @@ export function uploadImage(buffer: Buffer, folder = config.cloudinary.folder): 
   });
 }
 
+export function uploadGraduateDocument(
+  buffer: Buffer,
+  mimeType: string,
+): Promise<UploadedImage> {
+  const cl = client();
+  const resourceType = mimeType === "application/pdf" ? "raw" : "image";
+  return new Promise((resolve, reject) => {
+    const stream = cl.uploader.upload_stream(
+      {
+        folder: `${config.cloudinary.folder}/graduate-documents`,
+        resource_type: resourceType,
+        type: "authenticated",
+        access_mode: "authenticated",
+        overwrite: false,
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(error ?? new Error("Graduate document upload failed"));
+          return;
+        }
+        resolve({
+          url: result.secure_url,
+          publicId: result.public_id,
+          width: result.width,
+          height: result.height,
+          bytes: result.bytes,
+          format: result.format,
+        });
+      },
+    );
+    stream.end(buffer);
+  });
+}
+
+export async function destroyGraduateDocument(
+  publicId: string,
+  mimeType: string,
+): Promise<void> {
+  const resourceType = mimeType === "application/pdf" ? "raw" : "image";
+  await client().uploader.destroy(publicId, {
+    resource_type: resourceType,
+    type: "authenticated",
+    invalidate: true,
+  });
+}
+
+export function getGraduateDocumentPreviewUrl(
+  publicId: string,
+  mimeType: string,
+): string {
+  const cl = client();
+  const formatByMimeType: Record<string, string> = {
+    "application/pdf": "pdf",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  const format = formatByMimeType[mimeType];
+  if (!format) throw new Error("Unsupported graduate document type.");
+
+  return cl.utils.private_download_url(publicId, format, {
+    resource_type: mimeType === "application/pdf" ? "raw" : "image",
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + 5 * 60,
+    attachment: false,
+  });
+}
+
 export async function destroyImage(publicId: string): Promise<void> {
-  try {
-    await client().uploader.destroy(publicId, { resource_type: "image", invalidate: true });
-  } catch {
-    // Best effort: the record should still be deletable if the asset is already gone.
-  }
+  await client().uploader.destroy(publicId, { resource_type: "image", invalidate: true });
 }
 
 /**
