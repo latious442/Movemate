@@ -151,6 +151,27 @@ export async function uploadRawJson(
   });
 }
 
+function isTransientCloudinaryError(error: unknown): boolean {
+  const httpCode = (error as { http_code?: unknown })?.http_code;
+  return (
+    typeof httpCode !== "number" ||
+    httpCode === 420 ||
+    httpCode === 429 ||
+    (httpCode >= 500 && httpCode < 600)
+  );
+}
+
+async function retryTransient<T>(task: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      if (attempt >= 2 || !isTransientCloudinaryError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200 * 2 ** attempt));
+    }
+  }
+}
+
 export async function fetchRawJson<T>(publicId: string): Promise<T | null> {
   const cl = client();
   // Cloudinary's CDN caches raw assets by path and ignores query strings, so a
@@ -160,10 +181,12 @@ export async function fetchRawJson<T>(publicId: string): Promise<T | null> {
   let version: number | undefined;
   let secureUrl: string | undefined;
   try {
-    const resource = await cl.api.resource(publicId, {
-      resource_type: "raw",
-      type: "upload",
-    });
+    const resource = await retryTransient(() =>
+      cl.api.resource(publicId, {
+        resource_type: "raw",
+        type: "upload",
+      }),
+    );
     version = resource.version;
     secureUrl = resource.secure_url;
   } catch (error) {
@@ -178,12 +201,19 @@ export async function fetchRawJson<T>(publicId: string): Promise<T | null> {
       secure: true,
       version,
     });
-  const res = await fetch(url, { cache: "no-store" });
-  if (res.status === 404) return null;
-  if (!res.ok) {
-    throw new Error(`Failed to read Cloudinary asset (${res.status})`);
-  }
-  return (await res.json()) as T;
+  const contents = await retryTransient(async () => {
+    const res = await fetch(url, { cache: "no-store" });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      const error = new Error(`Failed to read Cloudinary asset (${res.status})`) as Error & {
+        http_code: number;
+      };
+      error.http_code = res.status;
+      throw error;
+    }
+    return res;
+  });
+  return contents ? ((await contents.json()) as T) : null;
 }
 
 export { client as cloudinaryClient };
