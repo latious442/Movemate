@@ -151,8 +151,18 @@ export async function uploadRawJson(
   });
 }
 
+function cloudinaryHttpCode(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const topLevelCode = (error as { http_code?: unknown }).http_code;
+  if (typeof topLevelCode === "number") return topLevelCode;
+  const nestedError = (error as { error?: unknown }).error;
+  if (!nestedError || typeof nestedError !== "object") return undefined;
+  const nestedCode = (nestedError as { http_code?: unknown }).http_code;
+  return typeof nestedCode === "number" ? nestedCode : undefined;
+}
+
 function isTransientCloudinaryError(error: unknown): boolean {
-  const httpCode = (error as { http_code?: unknown })?.http_code;
+  const httpCode = cloudinaryHttpCode(error);
   return (
     typeof httpCode !== "number" ||
     httpCode === 420 ||
@@ -190,7 +200,7 @@ export async function fetchRawJson<T>(publicId: string): Promise<T | null> {
     version = resource.version;
     secureUrl = resource.secure_url;
   } catch (error) {
-    if ((error as { http_code?: number }).http_code === 404) return null;
+    if (cloudinaryHttpCode(error) === 404) return null;
     throw error;
   }
   const url =
