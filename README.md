@@ -185,6 +185,10 @@ CLOUDINARY_FOLDER=movemate
 CORS_ORIGIN=https://your-app.vercel.app
 ```
 
+The API will not use file storage on Vercel/Netlify: if `STORAGE_DRIVER` is omitted there,
+it defaults to `cloudinary`, and startup reports a configuration error if Cloudinary credentials
+are missing. Set these variables for every environment you deploy to.
+
 4. Deploy once. The frontend is built to `client/dist`, while `/api/*` is routed to the
    `api/index.ts` function in the same deployment.
 

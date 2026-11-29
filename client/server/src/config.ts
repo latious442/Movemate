@@ -12,7 +12,31 @@ const dataFile = process.env.DATA_FILE
 
 export type StorageDriver = "file" | "cloudinary";
 
-const storageDriver = (process.env.STORAGE_DRIVER ?? "file") as StorageDriver;
+const isServerlessHost =
+  process.env.VERCEL === "1" || process.env.NETLIFY === "true";
+const requestedStorageDriver =
+  process.env.STORAGE_DRIVER ?? (isServerlessHost ? "cloudinary" : "file");
+
+if (requestedStorageDriver !== "file" && requestedStorageDriver !== "cloudinary") {
+  throw new Error('STORAGE_DRIVER must be either "file" or "cloudinary".');
+}
+if (isServerlessHost && requestedStorageDriver !== "cloudinary") {
+  throw new Error(
+    "File storage is not persistent on Vercel/Netlify. Set STORAGE_DRIVER=cloudinary.",
+  );
+}
+if (
+  isServerlessHost &&
+  (!process.env.CLOUDINARY_CLOUD_NAME ||
+    !process.env.CLOUDINARY_API_KEY ||
+    !process.env.CLOUDINARY_API_SECRET)
+) {
+  throw new Error(
+    "Cloudinary storage is required on Vercel/Netlify. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.",
+  );
+}
+
+const storageDriver: StorageDriver = requestedStorageDriver;
 
 export const config = {
   port: Number(process.env.PORT ?? 3001),

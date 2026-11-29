@@ -12,11 +12,13 @@ const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 export function loadServerEnv(): void {
   const examplePath = path.join(serverRoot, ".env.example");
   const envPath = path.join(serverRoot, ".env");
+  const isServerlessHost =
+    process.env.VERCEL === "1" || process.env.NETLIFY === "true";
 
-  if (existsSync(examplePath)) {
+  if (process.env.NODE_ENV !== "production" && !isServerlessHost && existsSync(examplePath)) {
     dotenv.config({ path: examplePath });
   }
-  if (existsSync(envPath)) {
+  if (!isServerlessHost && existsSync(envPath)) {
     dotenv.config({ path: envPath, override: true });
   }
 }
