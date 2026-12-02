@@ -30,7 +30,7 @@ export function AdminLoginPage() {
     <main className="page page--auth">
       <header className="page__header page__header--auth">
         <h1>Admin login</h1>
-        <p className="muted">Sign in to view MoveMate activity.</p>
+        <p className="muted">Sign in to view DormMate activity.</p>
       </header>
       <div className="auth-card">
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -51,7 +51,7 @@ export function AdminLoginPage() {
         </form>
       </div>
       <p className="auth-back">
-        <Link to="/">← Back to MoveMate</Link>
+        <Link to="/">← Back to DormMate</Link>
       </p>
     </main>
   )

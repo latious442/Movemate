@@ -60,10 +60,10 @@ export function AuthPage() {
         
         <p className="muted">
           {mode === 'login'
-            ? 'Sign in to manage your MoveMate profile.'
+            ? 'Sign in to manage your DormMate profile.'
             : registrationStep === 'code'
               ? `Enter the 6-digit code sent to ${email}.`
-              : 'Join MoveMate and connect with your campus community.'}
+              : 'Join DormMate and connect with your campus community.'}
         </p>
       </header>
 

@@ -66,8 +66,8 @@ export function AdminDashboardPage() {
     <main className="page admin-dashboard">
       <header className="admin-dashboard__header admin-dashboard__hero">
         <div>
-          <p className="admin-dashboard__eyebrow">MOVEMATE / ADMIN STUDIO</p>
-          <h1>MoveMate, in motion.</h1>
+          <p className="admin-dashboard__eyebrow">DormMate / ADMIN STUDIO</p>
+          <h1>DormMate, in motion.</h1>
           <p className="muted">A little care keeps a community moving forward.</p>
         </div>
         <button
@@ -91,7 +91,7 @@ export function AdminDashboardPage() {
             </div>
             <span>Live overview</span>
           </div>
-          <section className="admin-stats" aria-label="MoveMate totals">
+          <section className="admin-stats" aria-label="DormMate totals">
           {metrics.map(({ key, label, to }, index) => (
             <Link className="admin-stats__card" to={to} key={key}>
               <span className="admin-stats__icon" aria-hidden="true">

@@ -364,7 +364,7 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
     <main className="page admin-dashboard">
       <header className="admin-dashboard__header admin-dashboard__hero admin-dashboard__records-hero">
         <div>
-          <p className="admin-dashboard__eyebrow">MOVEMATE / COMMUNITY</p>
+          <p className="admin-dashboard__eyebrow">DormMate / COMMUNITY</p>
           <h1>{title}</h1>
           <p className="muted">{description}</p>
         </div>
@@ -421,7 +421,7 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
               <p className="muted">
                 {editingUserId
                   ? 'Update profile details or set a new password.'
-                  : 'Create a MoveMate account for an approved university email.'}
+                  : 'Create a DormMate account for an approved university email.'}
               </p>
             </div>
           </div>
@@ -661,7 +661,7 @@ export function AdminRecordsPage({ kind }: { kind: AdminRecordKind }) {
         <p className="card muted">There are no {kind} yet.</p>
       )}
       {kind === 'users' && !loading && !error && users.length > 0 && (
-        <section className="admin-users-grid" aria-label="MoveMate users">
+        <section className="admin-users-grid" aria-label="DormMate users">
           {users.map((user) => (
             <article className="admin-user-card" key={user.id}>
               <div className="admin-user-card__top">
